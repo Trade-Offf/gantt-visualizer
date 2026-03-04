@@ -1,132 +1,200 @@
 'use client'
 
 import { useCallback, useState } from 'react'
-import { Upload, FileSpreadsheet, Loader2 } from 'lucide-react'
+import { Upload, Loader2, CheckCircle2, Bug } from 'lucide-react'
+import { useDataStore } from '@/lib/hooks'
+import { cn } from '@/lib/utils'
 
-interface FileUploadProps {
-  onFileUpload: (file: File) => void
-  isLoading: boolean
+/* ─── 单个上传区 ─── */
+interface DropZoneProps {
+  label: string
+  hint: string
+  required?: boolean
+  uploaded?: boolean
+  isLoading?: boolean
+  onFileSelect: (file: File) => void
 }
 
-export default function FileUpload({ onFileUpload, isLoading }: FileUploadProps) {
+function DropZone({ label, hint, required, uploaded, isLoading, onFileSelect }: DropZoneProps) {
   const [isDragging, setIsDragging] = useState(false)
 
-  const handleDrag = useCallback((e: React.DragEvent) => {
-    e.preventDefault()
-    e.stopPropagation()
-  }, [])
-
+  const handleDrag = useCallback((e: React.DragEvent) => { e.preventDefault(); e.stopPropagation() }, [])
   const handleDragIn = useCallback((e: React.DragEvent) => {
-    e.preventDefault()
-    e.stopPropagation()
-    if (e.dataTransfer.items && e.dataTransfer.items.length > 0) {
-      setIsDragging(true)
-    }
+    e.preventDefault(); e.stopPropagation()
+    if (e.dataTransfer.items?.length > 0) setIsDragging(true)
   }, [])
-
   const handleDragOut = useCallback((e: React.DragEvent) => {
-    e.preventDefault()
-    e.stopPropagation()
+    e.preventDefault(); e.stopPropagation()
     setIsDragging(false)
   }, [])
-
   const handleDrop = useCallback((e: React.DragEvent) => {
-    e.preventDefault()
-    e.stopPropagation()
+    e.preventDefault(); e.stopPropagation()
     setIsDragging(false)
-
-    const files = e.dataTransfer.files
-    if (files && files.length > 0) {
-      const file = files[0]
-      if (file.name.endsWith('.csv')) {
-        onFileUpload(file)
-      } else {
-        alert('请上传 CSV 文件')
-      }
-    }
-  }, [onFileUpload])
-
-  const handleFileSelect = useCallback((e: React.ChangeEvent<HTMLInputElement>) => {
-    const files = e.target.files
-    if (files && files.length > 0) {
-      onFileUpload(files[0])
-    }
-  }, [onFileUpload])
+    const file = e.dataTransfer.files?.[0]
+    if (file?.name.endsWith('.csv')) onFileSelect(file)
+    else if (file) alert('请上传 CSV 文件')
+  }, [onFileSelect])
+  const handleChange = useCallback((e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0]
+    if (file) onFileSelect(file)
+    e.target.value = ''   // 允许重复选同一文件
+  }, [onFileSelect])
 
   return (
-    <div className="flex items-center justify-center">
-      <div className="w-full max-w-2xl">
-        <div
-          className={`
-            relative rounded-3xl border-2 border-dashed transition-all duration-300 ease-out
-            ${isDragging 
-              ? 'border-apple-blue bg-apple-blue/5 scale-105' 
-              : 'border-apple-gray-300 hover:border-apple-gray-400 hover:bg-apple-gray-50/50'
-            }
-            ${isLoading ? 'pointer-events-none opacity-60' : ''}
-          `}
-          onDragEnter={handleDragIn}
-          onDragLeave={handleDragOut}
-          onDragOver={handleDrag}
-          onDrop={handleDrop}
-        >
-          <input
-            type="file"
-            accept=".csv"
-            onChange={handleFileSelect}
-            className="absolute inset-0 w-full h-full opacity-0 cursor-pointer"
-            disabled={isLoading}
-          />
-          
-          <div className="py-20 px-8 text-center">
-            {isLoading ? (
-              <div className="animate-scale-in">
-                <Loader2 className="w-16 h-16 mx-auto text-apple-blue animate-spin" strokeWidth={2} />
-                <p className="mt-6 text-lg font-medium text-apple-gray-700">
-                  正在解析数据...
-                </p>
-              </div>
-            ) : (
-              <>
-                <div className={`transition-all duration-300 ${isDragging ? 'scale-110' : 'scale-100'}`}>
-                  <div className="relative w-20 h-20 mx-auto mb-6">
-                    <div className="absolute inset-0 rounded-2xl bg-gradient-to-br from-apple-blue/20 to-blue-600/20 blur-xl"></div>
-                    <div className="relative w-20 h-20 rounded-2xl bg-gradient-to-br from-apple-blue to-blue-600 flex items-center justify-center apple-shadow-lg">
-                      {isDragging ? (
-                        <Upload className="w-10 h-10 text-white animate-bounce" strokeWidth={2} />
-                      ) : (
-                        <FileSpreadsheet className="w-10 h-10 text-white" strokeWidth={2} />
-                      )}
-                    </div>
-                  </div>
-                </div>
-
-                <h2 className="text-2xl font-semibold text-apple-gray-900 mb-3">
-                  {isDragging ? '放开以上传' : '拖拽 CSV 文件到这里'}
-                </h2>
-                
-                <p className="text-base text-apple-gray-600 mb-8">
-                  或点击选择文件
-                </p>
-
-                <div className="inline-flex items-center space-x-2 px-6 py-3 bg-apple-blue text-white rounded-full font-medium hover:bg-blue-600 transition-colors apple-shadow">
-                  <Upload className="w-5 h-5" strokeWidth={2} />
-                  <span>选择文件</span>
-                </div>
-
-                <div className="mt-10 pt-8 border-t border-apple-gray-200">
-                  <p className="text-sm text-apple-gray-500">
-                    支持包含任务排期信息的 CSV 文件
-                  </p>
-                  <p className="text-xs text-apple-gray-400 mt-2">
-                    需要包含：需求、开发负责人、开发开始/完成、测试时间等字段
-                  </p>
-                </div>
-              </>
-            )}
-          </div>
-        </div>
+    <div
+      className={cn(
+        'relative rounded-xl border-2 border-dashed transition-colors flex-1',
+        uploaded ? 'border-emerald-300 bg-emerald-50/50' :
+        isDragging ? 'border-foreground bg-muted/40' : 'border-border hover:border-muted-foreground/50',
+        isLoading && 'pointer-events-none opacity-60'
+      )}
+      onDragEnter={handleDragIn}
+      onDragLeave={handleDragOut}
+      onDragOver={handleDrag}
+      onDrop={handleDrop}
+    >
+      <input
+        type="file"
+        accept=".csv"
+        onChange={handleChange}
+        className="absolute inset-0 w-full h-full opacity-0 cursor-pointer"
+        disabled={isLoading}
+      />
+      <div className="py-10 px-6 flex flex-col items-center text-center gap-3">
+        {isLoading ? (
+          <>
+            <Loader2 className="w-7 h-7 text-muted-foreground animate-spin" strokeWidth={1.5} />
+            <p className="text-sm text-muted-foreground">解析中…</p>
+          </>
+        ) : uploaded ? (
+          <>
+            <CheckCircle2 className="w-7 h-7 text-emerald-500" strokeWidth={1.5} />
+            <p className="text-sm font-medium text-emerald-700">已上传</p>
+            <p className="text-xs text-muted-foreground">点击或拖入重新上传</p>
+          </>
+        ) : (
+          <>
+            <div className={cn(
+              'w-9 h-9 rounded-lg border border-border flex items-center justify-center transition-colors',
+              isDragging ? 'bg-foreground text-background' : 'bg-muted text-muted-foreground'
+            )}>
+              <Upload className="w-4 h-4" strokeWidth={1.75} />
+            </div>
+            <div>
+              <p className="text-sm font-medium text-foreground">
+                {label}
+                {required && <span className="text-destructive ml-1">*</span>}
+              </p>
+              <p className="text-xs text-muted-foreground mt-0.5">{hint}</p>
+            </div>
+          </>
+        )}
       </div>
+    </div>
+  )
+}
+
+/* ─── 主组件（落地页使用） ─── */
+interface FileUploadProps {
+  onMainSelect: (file: File) => void
+  onBugSelect: (file: File) => void
+}
+
+export function FileUpload({ onMainSelect, onBugSelect }: FileUploadProps) {
+  const isLoading    = useDataStore(state => state.isLoading)
+  const isBugLoading = useDataStore(state => state.isBugLoading)
+  const hasBugData   = useDataStore(state => state.hasBugData)
+  const data         = useDataStore(state => state.data)
+
+  return (
+    <div className="space-y-3">
+      <div className="flex gap-4">
+        <DropZone
+          label="研发进度表"
+          hint="拖入或点击选择 CSV"
+          required
+          uploaded={!!data}
+          isLoading={isLoading}
+          onFileSelect={onMainSelect}
+        />
+        <DropZone
+          label="Bug 列表"
+          hint="需求bug列表 CSV（选填）"
+          uploaded={hasBugData}
+          isLoading={isBugLoading}
+          onFileSelect={onBugSelect}
+        />
+      </div>
+      <p className="text-xs text-muted-foreground text-center">
+        先上传研发进度表，Bug 列表可选填以获得更准确的 Bug 统计
+      </p>
+    </div>
+  )
+}
+
+/* ─── 数据页内嵌的紧凑 Bug 上传区（已有数据后使用） ─── */
+interface BugUploadBadgeProps {
+  onBugSelect: (file: File) => void
+}
+
+export function BugUploadBadge({ onBugSelect }: BugUploadBadgeProps) {
+  const isBugLoading = useDataStore(state => state.isBugLoading)
+  const hasBugData   = useDataStore(state => state.hasBugData)
+  const [isDragging, setIsDragging] = useState(false)
+
+  const handleDrag = useCallback((e: React.DragEvent) => { e.preventDefault(); e.stopPropagation() }, [])
+  const handleDragIn = useCallback((e: React.DragEvent) => {
+    e.preventDefault(); e.stopPropagation()
+    setIsDragging(true)
+  }, [])
+  const handleDragOut = useCallback((e: React.DragEvent) => {
+    e.preventDefault(); e.stopPropagation()
+    setIsDragging(false)
+  }, [])
+  const handleDrop = useCallback((e: React.DragEvent) => {
+    e.preventDefault(); e.stopPropagation()
+    setIsDragging(false)
+    const file = e.dataTransfer.files?.[0]
+    if (file?.name.endsWith('.csv')) onBugSelect(file)
+    else if (file) alert('请上传 CSV 文件')
+  }, [onBugSelect])
+  const handleChange = useCallback((e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0]
+    if (file) onBugSelect(file)
+    e.target.value = ''
+  }, [onBugSelect])
+
+  return (
+    <div
+      className={cn(
+        'relative inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md border text-xs transition-colors cursor-pointer',
+        hasBugData
+          ? 'border-emerald-300 bg-emerald-50 text-emerald-700 hover:bg-emerald-100'
+          : isDragging
+          ? 'border-foreground bg-muted'
+          : 'border-border bg-background text-muted-foreground hover:text-foreground hover:border-muted-foreground/50',
+        isBugLoading && 'pointer-events-none opacity-60'
+      )}
+      onDragEnter={handleDragIn}
+      onDragLeave={handleDragOut}
+      onDragOver={handleDrag}
+      onDrop={handleDrop}
+    >
+      <input
+        type="file"
+        accept=".csv"
+        onChange={handleChange}
+        className="absolute inset-0 w-full h-full opacity-0 cursor-pointer"
+        disabled={isBugLoading}
+      />
+      {isBugLoading ? (
+        <Loader2 className="w-3.5 h-3.5 animate-spin" />
+      ) : hasBugData ? (
+        <CheckCircle2 className="w-3.5 h-3.5" />
+      ) : (
+        <Bug className="w-3.5 h-3.5" />
+      )}
+      <span>{hasBugData ? 'Bug 表已加载' : '上传 Bug 表'}</span>
     </div>
   )
 }

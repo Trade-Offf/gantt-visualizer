@@ -1,191 +1,173 @@
 'use client'
 
 import { useMemo } from 'react'
-import { Search, Users, Briefcase, RotateCcw, Calendar } from 'lucide-react'
-import { TaskData, FilterState } from '@/types'
+import { Search, Users, RotateCcw, Bug, AlertTriangle, Clock } from 'lucide-react'
+import { useDataStore } from '@/lib/hooks'
+import {
+  Input, Button, Badge,
+  Select, SelectContent, SelectItem, SelectTrigger, SelectValue,
+  Separator,
+} from '@/components/ui'
+import { cn } from '@/lib/utils'
 
 interface FilterBarProps {
-  data: TaskData[]
-  filters: FilterState
-  onFilterChange: (filters: FilterState) => void
   onReset: () => void
 }
 
-export default function FilterBar({ data, filters, onFilterChange, onReset }: FilterBarProps) {
-  const people = useMemo(() => {
+type TimeRange = '全部' | '本周' | '上下两周'
+
+export function FilterBar({ onReset }: FilterBarProps) {
+  const data       = useDataStore(state => state.data)
+  const filters    = useDataStore(state => state.filters)
+  const setFilters = useDataStore(state => state.setFilters)
+  const resetFilters = useDataStore(state => state.resetFilters)
+
+  /* 下拉选项 */
+  const options = useMemo(() => {
+    if (!data) return { people: [], teams: [], statuses: [] }
+
     const peopleSet = new Set<string>()
-    data.forEach(task => {
-      if (task['开发负责人']) {
-        task['开发负责人'].split(',').forEach(p => peopleSet.add(p.trim()))
-      }
-      if (task['测试负责人']) {
-        task['测试负责人'].split(',').forEach(p => peopleSet.add(p.trim()))
-      }
-    })
-    return Array.from(peopleSet).sort()
-  }, [data])
+    const teamSet   = new Set<string>()
+    const statusSet = new Set<string>()
 
-  const stats = useMemo(() => {
-    let totalTasks = 0
-    let totalHours = 0
-    let devCount = 0
-    let testCount = 0
-
-    data.forEach(task => {
-      const week = task['周'] || ''
-      if (!week.includes('本周') && !week.includes('下周')) return
-
-      totalTasks++
-      const roles = ['前端', 'APP', '后端', '风控', '大数据', 'UI', '测试', 'APP测试']
-      roles.forEach(role => {
-        totalHours += parseFloat(task[role]) || 0
-      })
-
-      const status = task['状态'] || ''
-      if (status.includes('测试') || status.includes('提测')) {
-        testCount++
-      } else if (!status.includes('完成') && !status.includes('主网')) {
-        devCount++
-      }
+    data.tasks.forEach(task => {
+      task.allPeople.forEach(p => peopleSet.add(p))
+      if (task.team)   task.team.split(/[,，]/).map(t => t.trim()).filter(Boolean).forEach(t => teamSet.add(t))
+      if (task.status) statusSet.add(task.status)
     })
 
-    return { totalTasks, totalHours, devCount, testCount }
+    return {
+      people:   Array.from(peopleSet).sort(),
+      teams:    Array.from(teamSet).sort(),
+      statuses: Array.from(statusSet),
+    }
   }, [data])
+
+  /* 当前时间段状态（上下两周 = 今天±15天） */
+  const currentTimeRange: TimeRange =
+    filters.week  === '本周'         ? '本周' :
+    filters.month === 'twoweeks'     ? '上下两周' : '全部'
+
+  const setTimeRange = (range: TimeRange) => {
+    if (range === '本周')      setFilters({ week: '本周', month: '' })
+    else if (range === '上下两周') setFilters({ week: '', month: 'twoweeks' })
+    else                       setFilters({ week: '', month: '' })
+  }
+
+  /* 活跃筛选数 */
+  const activeCount = [
+    filters.search, filters.person, filters.team, filters.status,
+    filters.week, filters.month,
+    filters.hasBugs, filters.isBlocked, filters.isDelayed,
+  ].filter(Boolean).length
+
+  const handleReset = () => { resetFilters(); onReset() }
+
+  const toggleChips = [
+    { key: 'hasBugs'    as const, icon: Bug,           label: '有 Bug',  activeClass: 'bg-red-500 text-white' },
+    { key: 'isBlocked'  as const, icon: AlertTriangle, label: '阻塞中',  activeClass: 'bg-orange-500 text-white' },
+    { key: 'isDelayed'  as const, icon: Clock,         label: '已延期',  activeClass: 'bg-amber-500 text-white' },
+  ]
 
   return (
-    <div className="space-y-4">
-      {/* 统计卡片 */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
-        <div className="glass rounded-2xl p-3.5 apple-shadow hover:apple-shadow-lg transition-shadow">
-          <div className="text-xs text-apple-gray-600 mb-0.5">总任务</div>
-          <div className="text-2xl sm:text-3xl font-semibold text-apple-gray-900">{stats.totalTasks}</div>
+    <div className="bg-white/80 backdrop-blur-xl border border-border rounded-xl p-3 shadow-sm space-y-2.5">
+
+      {/* 行 1：搜索 + 维度下拉 */}
+      <div className="flex flex-wrap gap-2 items-center">
+        <div className="relative flex-1 min-w-[200px]">
+          <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground pointer-events-none" />
+          <Input
+            placeholder="搜索任务、人员、项目…"
+            value={filters.search}
+            onChange={e => setFilters({ search: e.target.value })}
+            className="pl-9 h-9 bg-muted/40 border-transparent focus-visible:border-ring focus-visible:bg-background"
+          />
         </div>
-        <div className="glass rounded-2xl p-3.5 apple-shadow hover:apple-shadow-lg transition-shadow">
-          <div className="text-xs text-apple-gray-600 mb-0.5">总工时</div>
-          <div className="text-2xl sm:text-3xl font-semibold text-apple-gray-900">{stats.totalHours.toFixed(1)}</div>
-          <div className="text-xs text-apple-gray-500 mt-0.5">天</div>
-        </div>
-        <div className="glass rounded-2xl p-3.5 apple-shadow hover:apple-shadow-lg transition-shadow">
-          <div className="text-xs text-apple-gray-600 mb-0.5">开发中</div>
-          <div className="text-2xl sm:text-3xl font-semibold text-apple-blue">{stats.devCount}</div>
-        </div>
-        <div className="glass rounded-2xl p-3.5 apple-shadow hover:apple-shadow-lg transition-shadow">
-          <div className="text-xs text-apple-gray-600 mb-0.5">测试中</div>
-          <div className="text-2xl sm:text-3xl font-semibold text-green-500">{stats.testCount}</div>
-        </div>
+
+        <Select value={filters.person || '__all__'} onValueChange={v => setFilters({ person: v === '__all__' ? '' : v })}>
+          <SelectTrigger className="w-[130px] h-9 bg-muted/40 border-transparent">
+            <Users className="w-3.5 h-3.5 text-muted-foreground mr-1 shrink-0" />
+            <SelectValue placeholder="全部人员" />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value="__all__">全部人员</SelectItem>
+            {options.people.map(p => <SelectItem key={p} value={p}>{p}</SelectItem>)}
+          </SelectContent>
+        </Select>
+
+        <Select value={filters.team || '__all__'} onValueChange={v => setFilters({ team: v === '__all__' ? '' : v })}>
+          <SelectTrigger className="w-[110px] h-9 bg-muted/40 border-transparent">
+            <SelectValue placeholder="全部团队" />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value="__all__">全部团队</SelectItem>
+            {options.teams.map(t => <SelectItem key={t} value={t}>{t}</SelectItem>)}
+          </SelectContent>
+        </Select>
+
+        <Select value={filters.status || '__all__'} onValueChange={v => setFilters({ status: v === '__all__' ? '' : v })}>
+          <SelectTrigger className="w-[110px] h-9 bg-muted/40 border-transparent">
+            <SelectValue placeholder="全部状态" />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value="__all__">全部状态</SelectItem>
+            {options.statuses.map(s => <SelectItem key={s} value={s}>{s}</SelectItem>)}
+          </SelectContent>
+        </Select>
       </div>
 
-      {/* 筛选栏 */}
-      <div className="glass rounded-2xl p-5 apple-shadow">
-        <div className="flex flex-col lg:flex-row gap-4">
-          {/* 搜索 */}
-          <div className="flex-1">
-            <div className="relative">
-              <Search className="absolute left-4 top-1/2 -translate-y-1/2 w-5 h-5 text-apple-gray-400" strokeWidth={2} />
-              <input
-                type="text"
-                placeholder="搜索任务、人员、项目..."
-                value={filters.search}
-                onChange={(e) => onFilterChange({ ...filters, search: e.target.value })}
-                className="w-full pl-12 pr-4 py-3 bg-apple-gray-50 border border-apple-gray-200 rounded-xl text-apple-gray-900 placeholder-apple-gray-400 focus:outline-none focus:ring-2 focus:ring-apple-blue focus:border-transparent transition-all"
-              />
-            </div>
-          </div>
+      {/* 行 2：时间段 + 快捷标签 + 重置 */}
+      <div className="flex flex-wrap gap-2 items-center">
 
-          {/* 人员筛选 */}
-          <div className="w-full lg:w-64">
-            <div className="relative">
-              <Users className="absolute left-4 top-1/2 -translate-y-1/2 w-5 h-5 text-apple-gray-400 pointer-events-none" strokeWidth={2} />
-              <select
-                value={filters.person}
-                onChange={(e) => onFilterChange({ ...filters, person: e.target.value })}
-                className="w-full pl-12 pr-10 py-3 bg-apple-gray-50 border border-apple-gray-200 rounded-xl text-apple-gray-900 focus:outline-none focus:ring-2 focus:ring-apple-blue focus:border-transparent transition-all appearance-none cursor-pointer truncate"
-                title={filters.person || "全部人员"}
-              >
-                <option value="">全部人员</option>
-                {people.map(person => (
-                  <option key={person} value={person} title={person}>
-                    {person.length > 20 ? person.substring(0, 20) + '...' : person}
-                  </option>
-                ))}
-              </select>
-              <div className="absolute right-4 top-1/2 -translate-y-1/2 pointer-events-none">
-                <svg className="w-4 h-4 text-apple-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 9l-7 7-7-7" />
-                </svg>
-              </div>
-            </div>
-          </div>
-
-          {/* 角色筛选 */}
-          <div className="w-full lg:w-48">
-            <div className="relative">
-              <Briefcase className="absolute left-4 top-1/2 -translate-y-1/2 w-5 h-5 text-apple-gray-400 pointer-events-none" strokeWidth={2} />
-              <select
-                value={filters.role}
-                onChange={(e) => onFilterChange({ ...filters, role: e.target.value as FilterState['role'] })}
-                className="w-full pl-12 pr-10 py-3 bg-apple-gray-50 border border-apple-gray-200 rounded-xl text-apple-gray-900 focus:outline-none focus:ring-2 focus:ring-apple-blue focus:border-transparent transition-all appearance-none cursor-pointer"
-              >
-                <option value="all">全部角色</option>
-                <option value="开发负责人">开发负责人</option>
-                <option value="测试负责人">测试负责人</option>
-              </select>
-              <div className="absolute right-4 top-1/2 -translate-y-1/2 pointer-events-none">
-                <svg className="w-4 h-4 text-apple-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 9l-7 7-7-7" />
-                </svg>
-              </div>
-            </div>
-          </div>
-
-          {/* 时间范围筛选 */}
-          <div className="w-full lg:w-44">
-            <div className="relative">
-              <Calendar className="absolute left-4 top-1/2 -translate-y-1/2 w-5 h-5 text-apple-gray-400 pointer-events-none" strokeWidth={2} />
-              <select
-                value={filters.timeRange}
-                onChange={(e) => onFilterChange({ ...filters, timeRange: e.target.value as FilterState['timeRange'] })}
-                className="w-full pl-12 pr-10 py-3 bg-apple-gray-50 border border-apple-gray-200 rounded-xl text-apple-gray-900 focus:outline-none focus:ring-2 focus:ring-apple-blue focus:border-transparent transition-all appearance-none cursor-pointer"
-              >
-                <option value="7days">本周（7天）</option>
-                <option value="21days">21天</option>
-              </select>
-              <div className="absolute right-4 top-1/2 -translate-y-1/2 pointer-events-none">
-                <svg className="w-4 h-4 text-apple-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 9l-7 7-7-7" />
-                </svg>
-              </div>
-            </div>
-          </div>
-
-          {/* 周末过滤开关 */}
-          <div className="w-full lg:w-auto">
+        {/* 时间段三段按钮 */}
+        <div className="inline-flex items-center bg-muted/60 rounded-lg p-0.5 gap-0.5">
+          {(['全部', '本周', '上下两周'] as TimeRange[]).map(opt => (
             <button
-              onClick={() => onFilterChange({ ...filters, filterWeekend: !filters.filterWeekend })}
-              className={`
-                w-full lg:w-auto px-5 py-3 rounded-xl font-medium transition-all flex items-center justify-center space-x-2
-                ${filters.filterWeekend 
-                  ? 'bg-apple-blue text-white shadow-md hover:shadow-lg' 
-                  : 'bg-apple-gray-100 text-apple-gray-700 hover:bg-apple-gray-200'
-                }
-              `}
+              key={opt}
+              onClick={() => setTimeRange(opt)}
+              className={cn(
+                'px-3 h-7 rounded-md text-xs font-medium transition-all',
+                currentTimeRange === opt
+                  ? 'bg-white text-foreground shadow-sm'
+                  : 'text-muted-foreground hover:text-foreground'
+              )}
             >
-              <Calendar className="w-5 h-5" strokeWidth={2} />
-              <span className="whitespace-nowrap">
-                {filters.filterWeekend ? '仅工作日' : '含周末'}
-              </span>
+              {opt}
             </button>
-          </div>
-
-          {/* 重置按钮 */}
-          <button
-            onClick={onReset}
-            className="px-6 py-3 bg-apple-gray-100 hover:bg-apple-gray-200 text-apple-gray-700 rounded-xl font-medium transition-colors flex items-center justify-center space-x-2"
-          >
-            <RotateCcw className="w-5 h-5" strokeWidth={2} />
-            <span className="hidden sm:inline">重新上传</span>
-          </button>
+          ))}
         </div>
+
+        <Separator orientation="vertical" className="h-5" />
+
+        {/* 快捷 toggle */}
+        {toggleChips.map(({ key, icon: Icon, label, activeClass }) => (
+          <button
+            key={key}
+            onClick={() => setFilters({ [key]: !filters[key] })}
+            className={cn(
+              'inline-flex items-center gap-1.5 px-3 h-8 rounded-lg text-xs font-medium transition-all',
+              filters[key]
+                ? activeClass
+                : 'bg-muted/60 text-muted-foreground hover:bg-muted hover:text-foreground'
+            )}
+          >
+            <Icon className="w-3.5 h-3.5" />
+            {label}
+          </button>
+        ))}
+
+        <div className="flex-1" />
+
+        {activeCount > 0 && (
+          <Badge variant="secondary" className="text-xs text-blue-600 bg-blue-50">
+            {activeCount} 个筛选条件
+          </Badge>
+        )}
+
+        <Button variant="outline" size="sm" onClick={handleReset} className="h-8 text-xs gap-1.5">
+          <RotateCcw className="w-3.5 h-3.5" />
+          重新上传
+        </Button>
       </div>
     </div>
   )
